@@ -125,21 +125,25 @@ The winner meets the highest percentage of deadlines across all incidents. Unhan
 
 The run directory contains `coverage_report.txt` with aggregate results, per-scenario results, and elapsed times, and `coverage_penalty.json` with the selected penalty and checkpoint information. Choose a new `--output-dir` for each run or omit it to create a unique directory automatically. Use `--scenarios-dir` and `--checkpoint` to point to other inputs.
 
-## Evaluate the selected coverage penalty
+## Final independent evaluation
 
-If you need to create the held-out evaluation bundle, generate it separately with a different seed.
-
-```bash
-python data/assignment_2/incident_generator.py --seed 73 --evaluation 8 --output Evaluation
-```
-
-Run the evaluation using the configuration saved during penalty tuning.
+Generate eight held-out evaluation days with seed `74`.
 
 ```bash
-python -m ers.coverage_tuning evaluate --config outputs/assignment_2/coverage/validation_run_1/coverage_penalty.json
+python data/assignment_2/incident_generator.py --seed 74 --evaluation 8 --output FinalEvaluation
 ```
 
-Evaluation runs two policies on each day marked `evaluation` in `Evaluation/splits.csv`. Both policies start from the same responder roster. The command checks the checkpoint against the saved configuration and writes the comparison to a separate `coverage_report.txt`. Use `--scenarios-dir` for a different held-out bundle.
+Compare the baseline and the saved penalty on those days.
+
+```bash
+python -m ers.coverage_tuning evaluate --scenarios-dir FinalEvaluation --config outputs/assignment_2/coverage/validation_run_1/coverage_penalty.json
+```
+
+The trained DL checkpoint and the coverage penalty selected on validation (`100`) stay frozen throughout the evaluation. Both policies run on the same incidents and start from the same responder roster.
+
+Generated scenario folders stay out of version control because the generator commands and seeds documented here reproduce them.
+
+The saved report contains aggregate and per-scenario results and execution times. [Final evaluation report](outputs/assignment_2/coverage/evaluate-95scaj57/coverage_report.txt)
 
 ## Run the tests
 

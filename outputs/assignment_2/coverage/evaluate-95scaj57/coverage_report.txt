@@ -1,0 +1,39 @@
+Coverage penalty evaluation
+===========================
+Checkpoint C:\Users\Abdellah\PycharmProjects\ai-assignment-1\outputs\assignment_2\tuned_demand_model.pt
+Split manifest C:\Users\Abdellah\PycharmProjects\ai-assignment-1\FinalEvaluation\splits.csv
+Evaluation days 8
+Selected penalty 100
+Total execution time 8.848 s
+
+Overall deadline percentages use all incidents. Unhandled incidents are misses.
+Average response times use handled incidents. Durations include simulation and plan validation.
+
+Aggregate results
+Policy | Penalty | Handled | Unhandled | Deadlines met | Average response (s) | Duration (s)
+Baseline | 0 | 2402/3151 | 749 | 2402/3151 (76.230%) | 464.423 | 2.107
+Selected | 100 | 2400/3151 | 751 | 2400/3151 (76.166%) | 459.116 | 3.239
+
+Per-scenario results
+
+Baseline (penalty 0)
+Scenario | Handled | Unhandled | Deadlines met | Average response (s) | Duration (s)
+Scenario1 | 305/391 | 86 | 305/391 (78.005%) | 450.229 | 0.256
+Scenario2 | 292/386 | 94 | 292/386 (75.648%) | 481.204 | 0.274
+Scenario3 | 304/422 | 118 | 304/422 (72.038%) | 480.675 | 0.292
+Scenario4 | 312/397 | 85 | 312/397 (78.589%) | 464.723 | 0.263
+Scenario5 | 301/390 | 89 | 301/390 (77.179%) | 487.270 | 0.246
+Scenario6 | 275/362 | 87 | 275/362 (75.967%) | 471.718 | 0.205
+Scenario7 | 306/400 | 94 | 306/400 (76.500%) | 430.221 | 0.246
+Scenario8 | 307/403 | 96 | 307/403 (76.179%) | 451.322 | 0.324
+
+Selected (penalty 100)
+Scenario | Handled | Unhandled | Deadlines met | Average response (s) | Duration (s)
+Scenario1 | 302/391 | 89 | 302/391 (77.238%) | 462.269 | 0.340
+Scenario2 | 297/386 | 89 | 297/386 (76.943%) | 490.469 | 0.408
+Scenario3 | 301/422 | 121 | 301/422 (71.327%) | 471.552 | 0.566
+Scenario4 | 308/397 | 89 | 308/397 (77.582%) | 436.832 | 0.412
+Scenario5 | 305/390 | 85 | 305/390 (78.205%) | 470.110 | 0.375
+Scenario6 | 274/362 | 88 | 274/362 (75.691%) | 455.225 | 0.335
+Scenario7 | 307/400 | 93 | 307/400 (76.750%) | 436.084 | 0.400
+Scenario8 | 306/403 | 97 | 306/403 (75.931%) | 451.406 | 0.403
