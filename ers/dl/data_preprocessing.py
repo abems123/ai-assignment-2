@@ -8,12 +8,13 @@ import torch
 
 DISTRICT_COUNT = 6
 DAY_SECONDS = 12 * 60 * 60
+INPUT_SIZE = 20
 
 
 class DataPreprocessor:
-    def __init__(self, city_graph: dict, history_size: int = 10):
+    def __init__(self, city_graph: dict, history_size: int = INPUT_SIZE // 2):
         # Match the incident generator's three-column grid of 5,000-unit districts.
-        self._district_by_location = {
+        self.district_by_location = {
             node["id"]: int(node["x"] // 5000 + 3 * (node["y"] // 5000))
             for node in city_graph["nodes"]
         }
@@ -22,10 +23,10 @@ class DataPreprocessor:
 
 
     def build_input(self, incidents: Iterable[dict], now: float) -> torch.Tensor | None:
-        """Return the latest ten district/time pairs as a flat float32 tensor.
+        """Return the latest district/time pairs as a flat float32 tensor.
 
         Use timestamps in seconds and order the pairs from oldest to newest.
-        Return None until ten incidents have been released at or before now.
+        Return None until there are enough released incidents to fill the history.
         """
         if not isfinite(now) or now < 0:
             raise ValueError("The prediction time must be finite and nonnegative.")
@@ -42,7 +43,7 @@ class DataPreprocessor:
         released.sort(key=lambda entry: entry[0])
         features = []
         for timestamp, location in released[-self.history_size:]:
-            features.extend((self._district_by_location[location], timestamp))
+            features.extend((self.district_by_location[location], timestamp))
         return torch.tensor(features, dtype=torch.float32)
 
     def build_training_data(self, incidents: Iterable[dict],
@@ -74,7 +75,7 @@ class DataPreprocessor:
             future_end = bisect_right(timestamps, window_end, lo=history_end)
             counts = [0] * DISTRICT_COUNT
             for incident in ordered[history_end:future_end]:
-                counts[self._district_by_location[incident["location"]]] += 1
+                counts[self.district_by_location[incident["location"]]] += 1
             targets.append(counts)
 
         if not inputs:

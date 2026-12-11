@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import torch
 from torch import nn
 
-from ers.dl.data_preprocessing import DataPreprocessor
+from ers.dl.data_preprocessing import DISTRICT_COUNT, INPUT_SIZE, DataPreprocessor
 from ers.dl.model import DemandModel
 from ers.dl.training import train_model
 from ers.dl.validation import read_validation_days, validate_model
@@ -28,12 +28,20 @@ class ModelTrainer:
 
     @classmethod
     def from_checkpoint(cls, path: Path,
-                        preprocessor: DataPreprocessor) -> tuple["ModelTrainer", dict]:
+                        preprocessor: DataPreprocessor | None = None, *,
+                        city_graph: dict | None = None) -> tuple["ModelTrainer", dict]:
         """Restore the trained model and return its saved configuration."""
         checkpoint = torch.load(path, map_location="cpu", weights_only=True)
         config = checkpoint["config"]
-        model = DemandModel(hidden_size=config["hidden_size"],
-                            input_size=config["input_size"])
+        # Older checkpoints left the default model sizes implicit.
+        input_size = config.setdefault("input_size", INPUT_SIZE)
+        config.setdefault("output_size", DISTRICT_COUNT)
+        if preprocessor is None:
+            if city_graph is None:
+                raise ValueError("Provide a city graph or an existing data preprocessor.")
+            preprocessor = DataPreprocessor(city_graph, history_size=input_size // 2)
+
+        model = DemandModel(hidden_size=config["hidden_size"], input_size=input_size)
         model.load_state_dict(checkpoint["model_state_dict"])
         trainer = cls(model, preprocessor)
         trainer.checkpoint_metadata = {key: value for key, value in checkpoint.items()

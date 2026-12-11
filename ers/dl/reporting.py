@@ -33,15 +33,20 @@ def write_model_report(checkpoint_path: Path, metadata: dict,
         f"Forecast window {config['prediction_window']:g} seconds",
         "Optimizer: Adam",
         "Loss function: MSE",
-        f"Learning rate: {config['learning_rate']}",
-        f"Epochs: {config['epochs']}",
-        f"Batch size: {config['batch_size']}",
-        f"Random seed: {config['seed']}",
+    ]
+    training_settings = (
+        ("Learning rate", config.get("learning_rate")),
+        ("Epochs", config.get("epochs")),
+        ("Batch size", config.get("batch_size")),
+        ("Random seed", config.get("seed")),
+    )
+    lines.extend(f"{label}: {value}" for label, value in training_settings if value is not None)
+    lines.extend([
         "",
         "Training",
         "--------",
         "Status Complete",
-    ]
+    ])
     
     training_days = metadata.get("training_scenarios")
     if training_days is not None:

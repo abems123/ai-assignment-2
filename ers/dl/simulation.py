@@ -25,7 +25,7 @@ def run_validation(scenarios_dir: Path, checkpoint_path: Path) -> None:
     # Use a public city graph from the validation split to map locations to districts.
     scenarios = validation_scenarios(scenarios_dir)
     city_graph = read_json(scenarios[0] / "city_graph.json")
-    trainer, config = ModelTrainer.from_checkpoint(checkpoint_path, DataPreprocessor(city_graph))
+    trainer, config = ModelTrainer.from_checkpoint(checkpoint_path, city_graph=city_graph)
 
     X_val, y_val = trainer.prepare_validation_data(scenarios_dir, config["prediction_window"])
     mse, mae = trainer.validate(X_val, y_val)

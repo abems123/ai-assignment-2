@@ -1,5 +1,6 @@
 """Priority-first responder allocation using plain CSP backtracking."""
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from math import isfinite
 
@@ -8,6 +9,7 @@ from .scenario_loader import parse_skills
 
 
 PRIORITIES = ("Critical", "High", "Medium", "Low")
+DEFAULT_COVERAGE_PENALTY = 60.0
 
 
 @dataclass
@@ -21,6 +23,9 @@ class ResponderState:
     def is_on_duty(self, time: float) -> bool:
         """Check duty at a time using intervals that include the start and exclude the end."""
         return self.shifts is None or any(start <= time < end for start, end in self.shifts)
+
+    def is_available(self, time: float) -> bool:
+        return self.available_at <= time and self.is_on_duty(time)
 
 
 @dataclass
@@ -90,7 +95,7 @@ def feasible_assignments(incident: dict, responders: list[ResponderState],
     required_skills = parse_skills(incident["required_capability"])
     choices = []
     for responder in responders:
-        if responder.available_at > now or not responder.is_on_duty(now):
+        if not responder.is_available(now):
             continue
         if not required_skills.issubset(responder.capabilities):
             continue
@@ -112,8 +117,25 @@ def feasible_assignments(incident: dict, responders: list[ResponderState],
     return choices
 
 
+def calculate_target_coverage(predicted_demand: Sequence[float],
+                              available_count: int) -> list[float] | None:
+    """Give each district its predicted share of the available responders."""
+    if not predicted_demand or any(not isfinite(value) or value < 0 for value in predicted_demand):
+        return None
+    total_demand = sum(predicted_demand)
+    if not isfinite(total_demand):
+        return None
+    if total_demand == 0:
+        # With zero demand everywhere, give each district the same share.
+        return [available_count / len(predicted_demand)] * len(predicted_demand)
+    return [available_count * (value / total_demand) for value in predicted_demand]
+
+
 def allocate_responders(pending_incidents: list[dict], responders: list[ResponderState],
-                        graph: dict, now: float) -> list[Assignment]:
+                        graph: dict, now: float, *,
+                        predicted_demand: Sequence[float] | None = None,
+                        district_by_location: Mapping[str, int] | None = None,
+                        coverage_penalty: float = DEFAULT_COVERAGE_PENALTY) -> list[Assignment]:
     """Find the best immediate dispatch batch without changing input state.
 
     Variables are known, pending incidents. Domains contain feasible responder
@@ -121,12 +143,14 @@ def allocate_responders(pending_incidents: list[dict], responders: list[Responde
     appear at most once in a batch. The caller supplies only unhandled incidents
     and current responder positions/availability; future timestamps are filtered.
 
-    Maximize Critical count, then High, Medium, and Low, then minimize total
-    response time (arrival minus incident timestamp). This optimizes this batch,
-    not future dispatches or the entire simulation. No forward checking is used.
+    Maximize Critical count, then High, Medium, and Low. For equal counts,
+    minimize total response time plus the cost of lost district coverage.
+    The coverage penalty is measured in seconds per unit of shortfall.
     """
     if not isfinite(now) or now < 0:
         raise ValueError("Allocation time must be finite and non-negative.")
+    if not isfinite(coverage_penalty) or coverage_penalty < 0:
+        raise ValueError("The coverage penalty must be finite and non-negative.")
     responder_ids = [responder.responder_id for responder in responders]
     if len(responder_ids) != len(set(responder_ids)):
         raise ValueError("Responder identifiers must be unique.")
@@ -148,6 +172,22 @@ def allocate_responders(pending_incidents: list[dict], responders: list[Responde
         priority_indices.append(PRIORITIES.index(incident["priority"]))
         domains.append(feasible_assignments(incident, responders, graph, now))
 
+    targets = None
+    district_by_responder = {}
+    available_coverage = []
+    if predicted_demand is not None and district_by_location is not None and coverage_penalty > 0:
+        # Count only responders who are free and on duty at this dispatch time.
+        available = [responder for responder in responders if responder.is_available(now)]
+        targets = calculate_target_coverage(predicted_demand, len(available))
+        if targets is not None:
+            available_coverage = [0] * len(targets)
+            for responder in available:
+                district = district_by_location[responder.location]
+                if not 0 <= district < len(targets):
+                    raise ValueError("A responder's district is outside the demand forecast.")
+                district_by_responder[responder.responder_id] = district
+                available_coverage[district] += 1
+
     chosen = []
     used_responders = set()
     counts = [0, 0, 0, 0]
@@ -157,8 +197,18 @@ def allocate_responders(pending_incidents: list[dict], responders: list[Responde
     def backtrack(index, total_response_time):
         nonlocal best_score, best_assignments
         if index == len(domains):
-            # Python compares tuples left-to-right: priorities dominate response time.
-            score = tuple(counts) + (-total_response_time,)
+            cost = total_response_time
+            if targets is not None:
+                # Dispatching a responder removes them from their current district's coverage.
+                remaining = available_coverage.copy()
+                for assignment in chosen:
+                    remaining[district_by_responder[assignment.responder_id]] -= 1
+                shortfall = sum(max(0, target - count) for target, count in zip(targets, remaining))
+                # An empty district adds two extra units of shortfall.
+                cost += coverage_penalty * (shortfall + 2 * remaining.count(0))
+
+            # Compare real incidents served before considering time or coverage costs.
+            score = tuple(counts) + (-cost, -total_response_time)
             if best_score is None or score > best_score:
                 best_score = score
                 best_assignments = list(chosen)

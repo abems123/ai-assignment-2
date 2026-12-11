@@ -87,6 +87,18 @@ class DemandPredictorTests(unittest.TestCase):
             self.assertTrue(math.isfinite(value))
             self.assertGreaterEqual(value, 0)
 
+    def test_checkpoint_input_size_sets_the_incident_history(self):
+        model = DemandModel(hidden_size=4, input_size=4)
+        checkpoint = self.checkpoint.with_name("short_history.pt")
+        torch.save({
+            "model_state_dict": model.state_dict(),
+            "config": {"hidden_size": 4, "input_size": 4, "prediction_window": 1800},
+        }, checkpoint)
+        predictor = DemandPredictor(checkpoint, self.city_graph)
+
+        self.assertIsNone(predictor.predict(self.incidents[:1], 100))
+        self.assertEqual(len(predictor.predict(self.incidents[:2], 200)), 6)
+
     def test_prediction_correctness(self):
         prediction = self.predictor.predict(
             self.incidents, 1000

@@ -74,6 +74,42 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual([item.incident_id for item in result.assignments], ["Critical"])
         self.assertEqual(result.unhandled_incident_ids, ["LowFirstInFile"])
 
+    def test_prediction_and_penalty_change_dispatch_choices(self):
+        units = [ResponderState("Fast", "S", {"Medical"}, 0),
+                 ResponderState("Slow", "T", {"Medical"}, 0)]
+        graph = {"S": [("A", 1)], "T": [("A", 2)], "A": []}
+        call = incident("I", "A")
+        baseline = run_simulation([call], units, graph)
+        self.assertEqual(baseline.assignments[0].responder_id, "Fast")
+
+        cases = (([9, 1], 60, "Slow"), ([1, 9], 60, "Fast"),
+                 ([9, 1], 1, "Fast"), ([9, 1], 0, "Fast"), (None, 60, "Fast"))
+        for prediction, penalty, expected in cases:
+            with self.subTest(prediction=prediction, penalty=penalty):
+                result = run_simulation(
+                    [call], units, graph, predict_demand=lambda history, now: prediction,
+                    district_by_location={"S": 0, "T": 1, "A": 1},
+                    coverage_penalty=penalty,
+                )
+                self.assertEqual(result.assignments[0].responder_id, expected)
+                self.assertEqual(result.forecasts, [] if prediction is None else [(0, prediction)])
+
+    def test_retry_uses_the_latest_forecast_until_the_window_ends(self):
+        units = [ResponderState("Fast", "S", {"Medical"}, 5),
+                 ResponderState("Slow", "T", {"Medical"}, 5)]
+        graph = {"S": [("A", 1)], "T": [("A", 2)], "A": []}
+        call = incident("I", "A", timestamp=1)
+
+        for window, expected in ((10, "Slow"), (4, "Fast")):
+            with self.subTest(window=window):
+                result = run_simulation(
+                    [call], units, graph, predict_demand=lambda history, now: [9, 1],
+                    district_by_location={"S": 0, "T": 1, "A": 1}, prediction_window=window,
+                )
+                self.assertEqual([(item.time, item.responder_id) for item in result.assignments],
+                                 [(5, expected)])
+                self.assertEqual(result.forecasts, [(1, [9, 1])])
+
     def test_simultaneous_release_updates_position_before_new_dispatch(self):
         incidents = [incident("First", "A", handling=0.5),
                      incident("AtRelease", "A", "Critical", timestamp=1, deadline=1)]

@@ -79,44 +79,51 @@ class ValidationDaysTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No validation days"):
             validation_scenarios(self.directory)
 
-    def test_validation_command_uses_the_saved_forecast_window(self):
+    def test_validation_command_uses_checkpoint_history_and_forecast_window(self):
         graph = {"nodes": [{"id": "N1", "x": 0, "y": 0}, {"id": "N2", "x": 5000, "y": 0}]}
         (self.validation_day / "city_graph.json").write_text(json.dumps(graph), encoding="utf-8")
-        history = "".join(f"N1,{timestamp}\n" for timestamp in range(10))
-        self.incidents.write_text("location,timestamp\n" + history + "N2,20\n", encoding="utf-8")
 
-        # Zero weights give Softplus(0) = log(2) predictions in each district.
-        model = DemandModel(hidden_size=4)
-        for parameter in model.parameters():
-            nn.init.zeros_(parameter)
-        checkpoint = self.directory / "demand_model.pt"
-        torch.save({
-            "model_state_dict": model.state_dict(),
-            "config": {"hidden_size": 4, "prediction_window": 5},
-            "training_scenarios": ["TrainDay"],
-            "final_training_mse": 6.25,
-        }, checkpoint)
-        saved_bytes = checkpoint.read_bytes()
+        for saved_input_size, history_size in ((None, 10), (4, 2)):
+            with self.subTest(saved_input_size=saved_input_size):
+                history = "".join(f"N1,{timestamp}\n" for timestamp in range(history_size))
+                self.incidents.write_text("location,timestamp\n" + history + "N2,20\n", encoding="utf-8")
 
-        arguments = ["simulation", "validate", "--scenarios-dir", str(self.directory),
-                     "--checkpoint", str(checkpoint)]
-        output = StringIO()
-        with patch("sys.argv", arguments), redirect_stdout(output):
-            main()
+                # Zero weights give Softplus(0) = log(2) predictions in each district.
+                model = DemandModel(hidden_size=4, input_size=2 * history_size)
+                for parameter in model.parameters():
+                    nn.init.zeros_(parameter)
+                config = {"hidden_size": 4, "prediction_window": 5}
+                if saved_input_size is not None:
+                    config["input_size"] = saved_input_size
+                checkpoint = self.directory / f"model_{history_size}.pt"
+                torch.save({
+                    "model_state_dict": model.state_dict(),
+                    "config": config,
+                    "training_scenarios": ["TrainDay"],
+                    "final_training_mse": 6.25,
+                }, checkpoint)
+                saved_bytes = checkpoint.read_bytes()
 
-        # The call at 20s lies outside the five-second window after the 10th call.
-        # Both validation examples therefore have zero future incidents.
-        self.assertIn("Validated 2 examples", output.getvalue())
-        self.assertIn("Checkpoint training MSE 6.2500", output.getvalue())
-        self.assertIn(f"Validation MSE {log(2) ** 2:.4f}", output.getvalue())
-        self.assertIn(f"Validation MAE {log(2):.4f}", output.getvalue())
-        self.assertEqual(checkpoint.read_bytes(), saved_bytes)
+                arguments = ["simulation", "validate", "--scenarios-dir", str(self.directory),
+                             "--checkpoint", str(checkpoint)]
+                output = StringIO()
+                with patch("sys.argv", arguments), redirect_stdout(output):
+                    main()
 
-        report = (self.directory / "demand_model_report.txt").read_text(encoding="utf-8")
-        self.assertIn("Forecast window 5 seconds", report)
-        self.assertIn("Final MSE 6.2500", report)
-        self.assertIn("Validation\n----------\nStatus Complete\nDays 1\nExamples 2", report)
-        self.assertIn(f"MAE {log(2):.4f} incidents per district per forecast window", report)
+                # The call at 20s is outside the first forecast window.
+                # The second window starts at 20s and has no later calls.
+                self.assertIn("Validated 2 examples", output.getvalue())
+                self.assertIn("Checkpoint training MSE 6.2500", output.getvalue())
+                self.assertIn(f"Validation MSE {log(2) ** 2:.4f}", output.getvalue())
+                self.assertIn(f"Validation MAE {log(2):.4f}", output.getvalue())
+                self.assertEqual(checkpoint.read_bytes(), saved_bytes)
+
+                report = (self.directory / f"{checkpoint.stem}_report.txt").read_text(encoding="utf-8")
+                self.assertIn(f"History size: {history_size} incidents", report)
+                self.assertIn("Forecast window 5 seconds", report)
+                self.assertIn("Final MSE 6.2500", report)
+                self.assertIn("Validation\n----------\nStatus Complete\nDays 1\nExamples 2", report)
+                self.assertIn(f"MAE {log(2):.4f} incidents per district per forecast window", report)
 
 
 if __name__ == "__main__":

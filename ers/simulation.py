@@ -1,12 +1,12 @@
 """Event-driven simulation with committed jobs and no automatic return to base."""
 
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
 from heapq import heappop, heappush
 from math import isfinite
-from collections.abc import Callable
 
-from .allocation import Assignment, ResponderState, allocate_responders
+from .allocation import DEFAULT_COVERAGE_PENALTY, Assignment, ResponderState, allocate_responders
 
 
 @dataclass
@@ -19,8 +19,16 @@ class SimulationResult:
     )
 
 
-def run_simulation(incidents: list[dict], initial_responders: list[ResponderState],
-                   graph: dict, * , predict_demand: Callable[ [list[dict], float], list[float] | None ] | None = None) -> SimulationResult:
+def run_simulation(
+    incidents: list[dict],
+    initial_responders: list[ResponderState],
+    graph: dict,
+    *,
+    predict_demand: Callable[[list[dict], float], list[float] | None] | None = None,
+    district_by_location: Mapping[str, int] | None = None,
+    prediction_window: float | None = None,
+    coverage_penalty: float = DEFAULT_COVERAGE_PENALTY,
+) -> SimulationResult:
     """Dispatch at incident releases, responder releases, and shift starts.
 
     Complete all events at one time before allocating jointly. Occupancy covers
@@ -65,6 +73,8 @@ def run_simulation(incidents: list[dict], initial_responders: list[ResponderStat
     assigned_ids = set()
     released_incidents = []
     forecasts = []
+    prediction = None
+    forecast_expires_at = float("inf")
     while events:
         now = events[0][0]
         new_incident = False
@@ -89,18 +99,23 @@ def run_simulation(incidents: list[dict], initial_responders: list[ResponderStat
                 units[responder_id].location = location
                 units[responder_id].available_at = now
 
-        # Predict demand after processing simultaneous events
+        # Forecast once after all incidents at this time have arrived.
         if new_incident and predict_demand is not None:
-            prediction = predict_demand(
-                released_incidents, now
-            )
-
+            prediction = predict_demand(released_incidents, now)
             if prediction is not None:
                 forecasts.append((now, prediction))
+                if prediction_window is not None:
+                    forecast_expires_at = now + prediction_window
 
         if not pending:
             continue
-        selected = allocate_responders(pending, responders, graph, now)
+        # Releases and shift starts can reuse the forecast until its window ends.
+        selected = allocate_responders(
+            pending, responders, graph, now,
+            predicted_demand=prediction if now < forecast_expires_at else None,
+            district_by_location=district_by_location,
+            coverage_penalty=coverage_penalty,
+        )
         selected_ids = set()
         for assignment in selected:
             assignments.append(assignment)

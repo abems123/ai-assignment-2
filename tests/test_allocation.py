@@ -2,16 +2,24 @@
 
 from copy import deepcopy
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
-from ers.allocation import ResponderState, allocate_responders, initialize_responders
+from ers.allocation import (
+    ResponderState,
+    allocate_responders,
+    calculate_target_coverage,
+    initialize_responders,
+)
 from ers.bayesian import infer_road_beliefs, most_likely_road_status
 from ers.hmm import infer_historical_traffic, initialize_traffic_beliefs
 from ers.routing import build_routing_graph
 from ers.scenario_loader import load_scenario
 
 
-SCENARIOS = Path(__file__).resolve().parents[1] / "data" / "assignment_2" / "scenarios"
+GENERATOR = Path(__file__).resolve().parents[1] / "data" / "assignment_2" / "incident_generator.py"
 
 
 def incident(identifier, location="A", priority="High", capability="Medical",
@@ -50,6 +58,66 @@ class AllocationTests(unittest.TestCase):
         selected = allocate_responders([incident("I")], responders, graph, now=0)
         self.assertEqual(selected[0].responder_id, "Fast")
         self.assertEqual(selected[0].response_time, 2)
+
+    def test_target_coverage_divides_available_responders_by_demand_share(self):
+        self.assertEqual(calculate_target_coverage([3, 1, 0], 8), [6, 2, 0])
+        self.assertEqual(calculate_target_coverage([0, 0], 3), [1.5, 1.5])
+
+    def test_joint_allocation_keeps_a_free_responder_in_each_district(self):
+        responders = [ResponderState("Near1", "S", {"Medical"}, 0),
+                      ResponderState("Near2", "S", {"Medical"}, 0),
+                      ResponderState("Far1", "T", {"Medical"}, 0),
+                      ResponderState("Far2", "T", {"Medical"}, 0)]
+        calls = [incident("I1"), incident("I2")]
+        graph = {"S": [("A", 1)], "T": [("A", 2)], "A": []}
+
+        baseline = allocate_responders(calls, responders, graph, now=0)
+        self.assertEqual({item.responder_id for item in baseline}, {"Near1", "Near2"})
+
+        selected = allocate_responders(
+            calls, responders, graph, now=0,
+            predicted_demand=[5, 5], district_by_location={"S": 0, "T": 1, "A": 1},
+        )
+        self.assertEqual({item.path[0] for item in selected}, {"S", "T"})
+
+    def test_busy_and_off_duty_responders_do_not_count_toward_coverage(self):
+        responders = [ResponderState("OnlyFreeInS", "S", {"Medical"}, 0),
+                      ResponderState("Busy", "S", {"Medical"}, 5),
+                      ResponderState("OffDuty", "S", {"Medical"}, 0, shifts=((5, 15),)),
+                      ResponderState("FirstInT", "T", {"Medical"}, 0),
+                      ResponderState("SecondInT", "T", {"Medical"}, 0)]
+        graph = {"S": [("A", 1)], "T": [("A", 2)], "A": []}
+
+        selected = allocate_responders(
+            [incident("I")], responders, graph, now=0,
+            predicted_demand=[0, 10], district_by_location={"S": 0, "T": 1, "A": 1},
+        )
+        self.assertEqual(selected[0].path[0], "T")
+
+    def test_real_call_priorities_outrank_coverage(self):
+        responder = ResponderState("R", "S", {"Medical"}, 0)
+        calls = [incident("Low", "S", "Low"), incident("Critical", "A", "Critical")]
+        graph = {"S": [("A", 10)], "A": []}
+
+        selected = allocate_responders(
+            calls, [responder], graph, now=0, coverage_penalty=1_000_000,
+            predicted_demand=[10, 0], district_by_location={"S": 0, "A": 1},
+        )
+        self.assertEqual([item.incident_id for item in selected], ["Critical"])
+
+    def test_coverage_scoring_preserves_dispatch_constraints(self):
+        responders = [ResponderState("Eligible", "S", {"Medical", "Rescue"}, 0),
+                      ResponderState("MissingSkill", "T", {"Medical"}, 0),
+                      ResponderState("OffDuty", "T", {"Medical", "Rescue"}, 0, shifts=((5, 15),)),
+                      ResponderState("TooFar", "U", {"Medical", "Rescue"}, 0),
+                      ResponderState("NoRoute", "V", {"Medical", "Rescue"}, 0)]
+        graph = {"S": [("A", 2)], "T": [("A", 1)], "U": [("A", 10)], "V": [], "A": []}
+
+        selected = allocate_responders(
+            [incident("I", capability="Medical;Rescue", deadline=5)], responders, graph, now=0,
+            predicted_demand=[10, 0], district_by_location={"S": 0, "T": 1, "U": 1, "V": 1, "A": 1},
+        )
+        self.assertEqual([item.responder_id for item in selected], ["Eligible"])
 
     def test_future_incidents_do_not_influence_the_current_batch(self):
         responders = [ResponderState("R", "S", {"Medical"}, 0)]
@@ -140,8 +208,17 @@ class AllocationTests(unittest.TestCase):
         self.assertEqual(allocate_responders(incidents, responders, graph, now=5), [])
 
     def test_initial_batches_satisfy_constraints_on_all_scenarios(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        scenarios = Path(temporary.name)
+        subprocess.run(
+            [sys.executable, "-B", str(GENERATOR), "--seed", "42", "--training", "3",
+             "--output", str(scenarios)],
+            check=True, stdout=subprocess.DEVNULL, timeout=30,
+        )
+
         for number in (1, 2, 3):
-            scenario = load_scenario(SCENARIOS / f"Scenario{number}")
+            scenario = load_scenario(scenarios / f"Scenario{number}")
             beliefs = infer_road_beliefs(
                 scenario.city_graph, scenario.road_reports, scenario.road_probabilities
             )

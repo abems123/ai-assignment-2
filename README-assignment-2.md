@@ -105,6 +105,16 @@ Pass candidate values directly to run a smaller grid.
 python -m ers.dl.tuning --scenarios-dir Scenarios --hidden-sizes 8 16 --learning-rates 0.001 0.01 --epochs 2 --batch-sizes 32
 ```
 
+## Run demand-aware allocation
+
+```bash
+python run.py 1 --demand-model outputs/assignment_2/tuned_demand_model.pt --coverage-penalty 60
+```
+
+Each district's target is its share of predicted demand multiplied by the number of free, on-duty responders. The simulator scores batches first by how many actual calls they serve at each priority. For equal counts, it adds a cost to the total response time for coverage shortfalls after dispatch. An empty district adds two extra units of shortfall, which helps keep a responder free in each district.
+
+The penalty defaults to 60 seconds of score per unit of shortfall. Set it to `0` to log forecasts and choose dispatches by the baseline score. Omit `--demand-model` to run the baseline without loading PyTorch.
+
 ## Test the demand model
 
 Run the demand-model tests from the project root using the Python environment with PyTorch installed.

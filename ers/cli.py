@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from .allocation import initialize_responders
+from .allocation import DEFAULT_COVERAGE_PENALTY, initialize_responders
 from .bayesian import infer_road_beliefs, most_likely_road_status
 from .hmm import infer_historical_traffic, initialize_traffic_beliefs
 from .reporting import make_plan, calculate_statistics, format_statistics, write_outputs
@@ -22,8 +22,11 @@ def main():
         "--demand-model",
         type=Path,
         default=None,
-        help="Path to a trained demand model checkpoint."
+        help="Use a trained demand model checkpoint to guide allocation."
     )
+    parser.add_argument("--coverage-penalty", type=float, default=DEFAULT_COVERAGE_PENALTY,
+                        help="Seconds of dispatch cost per unit of coverage shortfall. "
+                             "Defaults to %(default)s. Use 0 to disable the penalty.")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
 
@@ -62,26 +65,29 @@ def main():
 
         responders = initialize_responders(scenario.responders, scenario.shift_roster)
         predict_demand = None
+        district_by_location = None
+        prediction_window = None
 
-        if args.demand_model is not None:   
-            from ers.dl.predictor import DemandPredictor
-         
-            predictor = DemandPredictor(
-                args.demand_model,
-                scenario.city_graph
-            )
+        if args.demand_model is not None:
+            from .dl.predictor import DemandPredictor
 
+            predictor = DemandPredictor(args.demand_model, scenario.city_graph)
             predict_demand = predictor.predict
+            district_by_location = predictor.preprocessor.district_by_location
+            prediction_window = predictor.prediction_window
 
         result = run_simulation(
             scenario.incidents,
             responders,
             graph,
-            predict_demand=predict_demand
+            predict_demand=predict_demand,
+            district_by_location=district_by_location,
+            prediction_window=prediction_window,
+            coverage_penalty=args.coverage_penalty,
         )
         
-        for timestamp, prediction in result.forecasts:
-            print(f"Time {timestamp}: {prediction}")
+        # for timestamp, prediction in result.forecasts:
+            # print(f"Time {timestamp}: {prediction}")
             
         plan = make_plan(result.assignments)
         checked_assignments = validate_plan(plan, scenario, graph)

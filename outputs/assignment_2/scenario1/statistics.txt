@@ -1,0 +1,11 @@
+System statistics:
+Incidents handled: 307 of 420
+Incidents unhandled: 113
+Responders used: 30
+Average response time: 455.466 s
+Deadlines met: 73.095% (307/420)
+Unhandled incident IDs: I6, I7, I10, I11, I12, I13, I16, I19, I22, I25, I26, I32, I39, I42, I43, I46, I47, I52, I65, I73, I74, I76, I79, I82, I84, I85, I86, I90, I91, I96, I97, I99, I103, I104, I108, I109, I110, I111, I118, I122, I125, I127, I129, I135, I136, I137, I143, I146, I149, I157, I158, I165, I167, I169, I170, I172, I174, I186, I187, I193, I197, I203, I207, I209, I217, I221, I222, I223, I225, I226, I231, I232, I239, I240, I241, I242, I243, I247, I250, I251, I254, I259, I264, I267, I271, I281, I290, I294, I297, I303, I307, I309, I313, I317, I322, I325, I328, I329, I333, I340, I342, I346, I348, I349, I350, I354, I367, I381, I405, I407, I412, I413, I415
+
+Time unit: seconds. Response time includes waiting before dispatch and travel.
+The average includes handled incidents only. Unhandled incidents count as deadline misses.
+Travel times use the selected fixed road and traffic estimates.
