@@ -1,0 +1,31 @@
+{
+  "coverage_penalty": 100,
+  "checkpoint": "../../tuned_demand_model.pt",
+  "checkpoint_sha256": "5494ba2e42683a14bbe9318482bf6d5fabcc970c229e5775df9771d81256e09e",
+  "validation_scenarios": [
+    "../../../../Scenarios/Scenario97",
+    "../../../../Scenarios/Scenario98",
+    "../../../../Scenarios/Scenario99",
+    "../../../../Scenarios/Scenario100",
+    "../../../../Scenarios/Scenario101",
+    "../../../../Scenarios/Scenario102",
+    "../../../../Scenarios/Scenario103",
+    "../../../../Scenarios/Scenario104",
+    "../../../../Scenarios/Scenario105",
+    "../../../../Scenarios/Scenario106",
+    "../../../../Scenarios/Scenario107",
+    "../../../../Scenarios/Scenario108",
+    "../../../../Scenarios/Scenario109",
+    "../../../../Scenarios/Scenario110",
+    "../../../../Scenarios/Scenario111",
+    "../../../../Scenarios/Scenario112",
+    "../../../../Scenarios/Scenario113",
+    "../../../../Scenarios/Scenario114",
+    "../../../../Scenarios/Scenario115",
+    "../../../../Scenarios/Scenario116",
+    "../../../../Scenarios/Scenario117",
+    "../../../../Scenarios/Scenario118",
+    "../../../../Scenarios/Scenario119",
+    "../../../../Scenarios/Scenario120"
+  ]
+}

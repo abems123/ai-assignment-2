@@ -91,8 +91,10 @@ def feasible_assignments(incident: dict, responders: list[ResponderState],
         raise ValueError("Incident times must be finite.")
     if timestamp < 0 or handling_time < 0:
         raise ValueError("Incident timestamps and handling times must be non-negative.")
-
     required_skills = parse_skills(incident["required_capability"])
+    if now > deadline:
+        return []  # Even immediate arrival would be too late.
+
     choices = []
     for responder in responders:
         if not responder.is_available(now):

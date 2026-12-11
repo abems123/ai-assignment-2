@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from ers.allocation import Assignment
-from ers.reporting import calculate_statistics, format_statistics, make_plan, write_outputs
+from ers.reporting import aggregate_statistics, calculate_statistics, format_statistics, make_plan, write_outputs
 
 
 class ReportingTests(unittest.TestCase):
@@ -36,6 +36,16 @@ class ReportingTests(unittest.TestCase):
         empty = calculate_statistics([], [])
         self.assertIsNone(empty["deadlines_met_percentage"])
         self.assertIn("Deadlines met: N/A", format_statistics(empty))
+
+    def test_aggregate_statistics_weight_the_rates_by_incident_counts(self):
+        larger_day = calculate_statistics(self.incidents, self.assignments)
+        smaller_day = calculate_statistics([self.incidents[1]], self.assignments[:1])
+        summary = aggregate_statistics([larger_day, smaller_day])
+
+        self.assertEqual(summary["incidents_total"], 4)
+        self.assertEqual(summary["deadlines_met"], 3)
+        self.assertEqual(summary["deadlines_met_percentage"], 75)
+        self.assertAlmostEqual(summary["average_response_time"], (2 + 10 + 2) / 3)
 
     def test_files_keep_exact_plan_fields_and_readable_statistics(self):
         plan = make_plan(self.assignments)

@@ -1,6 +1,7 @@
 """Export the required plan format and the approved performance statistics."""
 
 import json
+from math import fsum
 from pathlib import Path
 
 from .allocation import Assignment
@@ -31,6 +32,25 @@ def calculate_statistics(incidents: list[dict], assignments: list[Assignment]) -
         "responders_used": len({item.responder_id for item in assignments}),
         "average_response_time": average, "deadlines_met": on_time,
         "deadlines_met_percentage": percentage, "unhandled_incident_ids": unhandled,
+    }
+
+
+def aggregate_statistics(scenarios: list[dict]) -> dict:
+    """Pool counts across days and weight response times by handled incidents."""
+    total = sum(day["incidents_total"] for day in scenarios)
+    handled = sum(day["incidents_handled"] for day in scenarios)
+    on_time = sum(day["deadlines_met"] for day in scenarios)
+    response_time = fsum(
+        day["average_response_time"] * day["incidents_handled"]
+        for day in scenarios if day["incidents_handled"]
+    )
+    return {
+        "incidents_total": total,
+        "incidents_handled": handled,
+        "incidents_unhandled": total - handled,
+        "average_response_time": response_time / handled if handled else None,
+        "deadlines_met": on_time,
+        "deadlines_met_percentage": 100.0 * on_time / total if total else None,
     }
 
 

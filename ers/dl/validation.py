@@ -6,20 +6,12 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from ers.scenario_loader import read_csv
+from ers.scenario_loader import read_csv, scenarios_for_split
 
 
 def validation_scenarios(scenarios_dir: Path) -> list[Path]:
     """Return the scenario folders marked validation in splits.csv."""
-    splits_path = scenarios_dir / "splits.csv"
-    scenarios = [
-        scenarios_dir / row["scenario"]
-        for row in read_csv(splits_path)
-        if row["split"] == "validation"
-    ]
-    if not scenarios:
-        raise ValueError(f"No validation days are listed in {splits_path}.")
-    return scenarios
+    return scenarios_for_split(scenarios_dir, "validation")
 
 
 def read_validation_days(scenarios_dir: Path,

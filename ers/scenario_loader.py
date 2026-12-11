@@ -37,6 +37,24 @@ def read_csv(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(stream))
 
 
+def scenarios_for_split(scenarios_dir: Path, split: str) -> list[Path]:
+    """Read scenario folders for one split in manifest order."""
+    manifest = scenarios_dir / "splits.csv"
+    scenarios = []
+    listed_folders = set()
+    for row in read_csv(manifest):
+        folder = scenarios_dir / row["scenario"]
+        identity = folder.resolve()
+        if identity in listed_folders:
+            raise ValueError(f"{manifest} lists {folder} more than once.")
+        listed_folders.add(identity)
+        if row["split"] == split:
+            scenarios.append(folder)
+    if not scenarios:
+        raise ValueError(f"No {split} days are listed in {manifest}.")
+    return scenarios
+
+
 def parse_skills(value: str | set[str]) -> set[str]:
     """Parse a semicolon-separated field or copy an existing skill set."""
     if isinstance(value, set):

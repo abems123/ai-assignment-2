@@ -1,0 +1,39 @@
+Coverage penalty evaluation
+===========================
+Checkpoint C:\Users\Abdellah\PycharmProjects\ai-assignment-1\outputs\assignment_2\tuned_demand_model.pt
+Split manifest C:\Users\Abdellah\PycharmProjects\ai-assignment-1\Evaluation\splits.csv
+Evaluation days 8
+Selected penalty 100
+Total execution time 8.759 s
+
+Overall deadline percentages use all incidents. Unhandled incidents are misses.
+Average response times use handled incidents. Durations include simulation and plan validation.
+
+Aggregate results
+Policy | Penalty | Handled | Unhandled | Deadlines met | Average response (s) | Duration (s)
+Baseline | 0 | 2368/3233 | 865 | 2368/3233 (73.245%) | 451.311 | 2.261
+Selected | 100 | 2385/3233 | 848 | 2385/3233 (73.770%) | 456.538 | 3.300
+
+Per-scenario results
+
+Baseline (penalty 0)
+Scenario | Handled | Unhandled | Deadlines met | Average response (s) | Duration (s)
+Scenario1 | 305/395 | 90 | 305/395 (77.215%) | 415.767 | 0.261
+Scenario2 | 332/456 | 124 | 332/456 (72.807%) | 453.249 | 0.317
+Scenario3 | 283/391 | 108 | 283/391 (72.379%) | 441.504 | 0.275
+Scenario4 | 292/403 | 111 | 292/403 (72.457%) | 447.167 | 0.266
+Scenario5 | 311/426 | 115 | 311/426 (73.005%) | 465.341 | 0.280
+Scenario6 | 296/402 | 106 | 296/402 (73.632%) | 426.299 | 0.284
+Scenario7 | 268/377 | 109 | 268/377 (71.088%) | 511.276 | 0.261
+Scenario8 | 281/383 | 102 | 281/383 (73.368%) | 455.411 | 0.318
+
+Selected (penalty 100)
+Scenario | Handled | Unhandled | Deadlines met | Average response (s) | Duration (s)
+Scenario1 | 310/395 | 85 | 310/395 (78.481%) | 427.929 | 0.343
+Scenario2 | 336/456 | 120 | 336/456 (73.684%) | 459.361 | 0.444
+Scenario3 | 280/391 | 111 | 280/391 (71.611%) | 437.958 | 0.392
+Scenario4 | 293/403 | 110 | 293/403 (72.705%) | 457.461 | 0.433
+Scenario5 | 318/426 | 108 | 318/426 (74.648%) | 466.727 | 0.411
+Scenario6 | 298/402 | 104 | 298/402 (74.129%) | 424.829 | 0.410
+Scenario7 | 268/377 | 109 | 268/377 (71.088%) | 508.183 | 0.437
+Scenario8 | 282/383 | 101 | 282/383 (73.629%) | 475.051 | 0.429

@@ -3,14 +3,11 @@
 import argparse
 from pathlib import Path
 
-from .allocation import DEFAULT_COVERAGE_PENALTY, initialize_responders
-from .bayesian import infer_road_beliefs, most_likely_road_status
-from .hmm import infer_historical_traffic, initialize_traffic_beliefs
-from .reporting import make_plan, calculate_statistics, format_statistics, write_outputs
-from .routing import build_routing_graph, uniform_cost_search
+from .allocation import DEFAULT_COVERAGE_PENALTY
+from .reporting import format_statistics, write_outputs
+from .routing import uniform_cost_search
 from .scenario_loader import load_scenario
-from .simulation import run_simulation
-from .validation import validate_plan
+from .scenario_runner import build_scenario_graph, run_scenario
 
 
 def main():
@@ -44,16 +41,7 @@ def main():
 
     try:
         scenario = load_scenario(scenario_directory)
-        road_beliefs = infer_road_beliefs(
-            scenario.city_graph, scenario.road_reports, scenario.road_probabilities
-        )
-        road_statuses = {road: most_likely_road_status(belief)
-                         for road, belief in road_beliefs.items()}
-        history = infer_historical_traffic(
-            scenario.city_graph, scenario.traffic_observations, scenario.traffic_probabilities
-        )
-        traffic = initialize_traffic_beliefs(scenario.city_graph, history, scenario.traffic_probabilities)
-        graph = build_routing_graph(scenario.city_graph, road_statuses, traffic)
+        graph = build_scenario_graph(scenario)
         if args.route:
             path, travel = uniform_cost_search(graph, args.route[0], args.route[1])
             if path:
@@ -63,35 +51,15 @@ def main():
                 print(f"No usable route from {args.route[0]} to {args.route[1]}.")
             return
 
-        responders = initialize_responders(scenario.responders, scenario.shift_roster)
-        predict_demand = None
-        district_by_location = None
-        prediction_window = None
-
+        predictor = None
         if args.demand_model is not None:
             from .dl.predictor import DemandPredictor
 
             predictor = DemandPredictor(args.demand_model, scenario.city_graph)
-            predict_demand = predictor.predict
-            district_by_location = predictor.preprocessor.district_by_location
-            prediction_window = predictor.prediction_window
 
-        result = run_simulation(
-            scenario.incidents,
-            responders,
-            graph,
-            predict_demand=predict_demand,
-            district_by_location=district_by_location,
-            prediction_window=prediction_window,
-            coverage_penalty=args.coverage_penalty,
+        plan, statistics = run_scenario(
+            scenario, graph, predictor=predictor, coverage_penalty=args.coverage_penalty
         )
-        
-        # for timestamp, prediction in result.forecasts:
-            # print(f"Time {timestamp}: {prediction}")
-            
-        plan = make_plan(result.assignments)
-        checked_assignments = validate_plan(plan, scenario, graph)
-        statistics = calculate_statistics(scenario.incidents, checked_assignments)
         write_outputs(output_directory, plan, statistics)
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"Could not run the scenario in {scenario_directory}.\n{error}\n")
