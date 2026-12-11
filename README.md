@@ -1,10 +1,20 @@
 # Assignment 2 — Emergency Response System
 
-Run the commands below from the project root with your Python virtual environment active. [Assignment brief](docs/Assignment2.pdf)
+Run the commands from the repository root with Python 3.10 or later. [Assignment brief](docs/Assignment2.pdf)
+
+- [Run the baseline](#run-the-baseline) to simulate one day and inspect its plan.
+- [Reproduce the submitted evaluation](#reproduce-the-submitted-evaluation) to compare the baseline with the saved model.
+- [Train and evaluate a new model](#train-and-evaluate-a-new-model) to reproduce the training and tuning workflow.
 
 ## Run the baseline
 
-Generate the `Scenarios` bundle using the command in the training section, then run its first day.
+**Generate the scenarios first.** This creates 96 training days and 24 validation days in `Scenarios/`, with the split for each day recorded in `Scenarios/splits.csv`. If `Scenarios/` already contains this bundle, skip generation.
+
+```bash
+python data/assignment_2/incident_generator.py --seed 42 --training 96 --validation 24 --output Scenarios
+```
+
+Run the first day with the baseline policy. The baseline uses Python's standard library.
 
 ```bash
 python run.py 1
@@ -12,145 +22,100 @@ python run.py 1
 
 The simulator releases incidents at their timestamps and dispatches responders who are free, on duty, and qualified for the call. It validates the plan and writes `plan.json` and `statistics.txt` to `outputs/assignment_2/scenario1/`.
 
-## Train the demand model
+## Reproduce the submitted evaluation
 
-With the default settings, the model uses the district and timestamp of the last ten released incidents to predict incident counts for each of the six districts over the next 30 minutes.
-
-1. **Install PyTorch.**
-
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
-
-2. **Generate 96 training days and 24 validation days.**
-
-   ```bash
-   python data/assignment_2/incident_generator.py --seed 42 --training 96 --validation 24 --output Scenarios
-   ```
-
-   The generator creates 120 scenario folders under `Scenarios/`. It writes each day's split to `Scenarios/splits.csv`. Choose a fresh output directory for another generation run.
-
-3. **Train the model.**
-
-   ```bash
-   python -m ers.dl.simulation --scenarios-dir Scenarios --output outputs/assignment_2/demand_model.pt
-   ```
-
-   The trainer uses the days marked `training` in `splits.csv`. The configuration sets the prediction window, learning rate, batch size, epoch count, and random seed. [Training settings](ers/dl/config.json)
-
-   The run prints training mean squared error (MSE). The checkpoint at `outputs/assignment_2/demand_model.pt` records the trained weights, settings, training days, and loss summary. The accompanying `demand_model_report.txt` shows the training results and marks validation as pending.
-
-If your generated days are already in `data/assignment_2/scenarios`, run `python -m ers.dl.simulation` to train from that folder.
-
-## Validate the demand model
-
-Run validation with the same scenario bundle and checkpoint you used for training.
+Install the dependencies in your active virtual environment. The learning commands and tests also use these dependencies.
 
 ```bash
-python -m ers.dl.simulation validate --scenarios-dir Scenarios --checkpoint outputs/assignment_2/demand_model.pt
+python -m pip install -r requirements.txt
 ```
 
-If the files are in the default locations, run `python -m ers.dl.simulation validate`. The command prints the number of validation examples, the checkpoint's training MSE, and the validation MSE and MAE. It adds these results to `demand_model_report.txt` beside the checkpoint. A custom checkpoint name gets its own `<checkpoint-stem>_report.txt` file.
-
-### How validation works
-
-1. **Load the trained checkpoint.** Restore the weights and use the checkpoint's input size to set the incident history length.
-
-   ```python
-   from pathlib import Path
-
-   from ers.dl.model_trainer import ModelTrainer
-   from ers.scenario_loader import read_json
-
-   scenarios_dir = Path("Scenarios")
-   city_graph = read_json(scenarios_dir / "Scenario1" / "city_graph.json")
-   trainer, config = ModelTrainer.from_checkpoint(
-       Path("outputs/assignment_2/demand_model.pt"), city_graph=city_graph
-   )
-   ```
-
-2. **Prepare the validation data.** Read the days marked `validation` in `splits.csv`. The loader checks their names against the checkpoint's training days. Use the forecast window stored in the checkpoint.
-
-   ```python
-   X_val, y_val = trainer.prepare_validation_data(scenarios_dir, config["prediction_window"])
-   ```
-
-   `X_val` contains incident histories. `y_val` contains the actual incident counts for each district over the forecast window.
-
-3. **Score the prepared tensors.** Pass the two tensors to the trainer to measure the restored model's errors.
-
-   ```python
-   mse, mae = trainer.validate(X_val, y_val)
-   ```
-
-MSE averages the squared prediction errors. MAE averages their magnitudes and is measured in incidents per district per forecast window. Use the same validation days and forecast window when comparing checkpoints. [Validation method](ers/dl/model_trainer.py)
-
-`ModelTrainer` holds the shared model and preprocessor. Its `train()` method calls the optimizer loop in `training.py`, and its validation methods use `validation.py` to read the held-out days and compute errors. [Training code](ers/dl/training.py) · [Validation code](ers/dl/validation.py)
-
-## Tune the demand model
-
-Run the grid search on the scenario bundle used for training and validation.
-
-```bash
-python -m ers.dl.tuning --scenarios-dir Scenarios
-```
-
-The default grid tries 324 combinations of input size, hidden size, learning rate, epoch count, and batch size. Each trial trains a fresh model on the training days and measures MSE and MAE on the same validation days. The lowest validation MSE wins. The checkpoint `outputs/assignment_2/tuned_demand_model.pt` contains the winning weights and settings. The accompanying report lists every trial's scores. [Grid search](ers/dl/tuning.py)
-
-Pass candidate values directly to run a smaller grid. Pass a new output filename to keep previous checkpoints.
-
-```bash
-python -m ers.dl.tuning --scenarios-dir Scenarios --input-sizes 20 --hidden-sizes 8 16 --learning-rates 0.001 0.01 --epochs 2 --batch-sizes 32 --output outputs/assignment_2/small_grid_model.pt
-```
-
-## Run demand-aware allocation
-
-```bash
-python run.py 1 --demand-model outputs/assignment_2/tuned_demand_model.pt --coverage-penalty 60
-```
-
-Each district's target is its share of predicted demand multiplied by the number of free, on-duty responders. The simulator scores batches first by how many actual calls they serve at each priority. For equal counts, it adds a cost to the total response time for coverage shortfalls after dispatch. An empty district adds two extra units of shortfall, which helps keep a responder free in each district.
-
-The penalty defaults to 60 seconds of score per unit of shortfall. Set it to `0` to dispatch by the baseline score. Omit `--demand-model` to run the baseline without loading PyTorch.
-
-## Tune the coverage penalty
-
-```bash
-python -m ers.coverage_tuning tune --output-dir outputs/assignment_2/coverage/validation_run_1
-```
-
-The tuner runs every day marked `validation` in `Scenarios/splits.csv` with penalties `0, 10, 20, 30, 40, 50, 60, 80, 100`. Penalty `0` uses the baseline. The other trials use forecasts from the already trained `outputs/assignment_2/tuned_demand_model.pt` checkpoint.
-
-The winner meets the highest percentage of deadlines across all incidents. Unhandled incidents count as misses. If two penalties meet the same percentage, the lower average response time across handled incidents wins. An exact tie keeps the first penalty in the list.
-
-The run directory contains `coverage_report.txt` with aggregate results, per-scenario results, and elapsed times, and `coverage_penalty.json` with the selected penalty and checkpoint information. Choose a new `--output-dir` for each run or omit it to create a unique directory automatically. Use `--scenarios-dir` and `--checkpoint` to point to other inputs.
-
-## Final independent evaluation
-
-Generate eight held-out evaluation days with seed `74`.
+Generate eight held-out days with seed `74`. If `FinalEvaluation/` already contains these days, skip generation.
 
 ```bash
 python data/assignment_2/incident_generator.py --seed 74 --evaluation 8 --output FinalEvaluation
 ```
 
-Compare the baseline and the saved penalty on those days.
+Run the comparison using the committed checkpoint and its saved coverage penalty of `100`. Both policies run on the same incidents with the same starting roster.
 
 ```bash
 python -m ers.coverage_tuning evaluate --scenarios-dir FinalEvaluation --config outputs/assignment_2/coverage/validation_run_1/coverage_penalty.json
 ```
 
-The trained DL checkpoint and the coverage penalty selected on validation (`100`) stay frozen throughout the evaluation. Both policies run on the same incidents and start from the same responder roster.
+The command prints the path to a new `coverage_report.txt`. The submitted report includes the following aggregate results and the breakdown by day. [Submitted evaluation report](outputs/assignment_2/coverage/evaluate-95scaj57/coverage_report.txt)
 
-Generated scenario folders stay out of version control because the generator commands and seeds documented here reproduce them.
+| Policy | Deadlines met | Mean response time among handled incidents |
+| --- | ---: | ---: |
+| Baseline | 2,402 / 3,151 (76.230%) | 464.423 s |
+| Demand-aware, penalty 100 | 2,400 / 3,151 (76.166%) | 459.116 s |
 
-The saved report contains aggregate and per-scenario results and execution times. [Final evaluation report](outputs/assignment_2/coverage/evaluate-95scaj57/coverage_report.txt)
+Keep `Scenarios/` and `FinalEvaluation/` untracked. The generator commands recreate them from their seeds.
+
+## Train and evaluate a new model
+
+Use the `Scenarios/` bundle from [Run the baseline](#run-the-baseline) and install the dependencies from [Reproduce the submitted evaluation](#reproduce-the-submitted-evaluation). The commands below save new checkpoints and reports under `outputs/assignment_2/reproduction/run_01/`. To repeat the workflow, choose an unused run directory and replace `run_01` throughout.
+
+### 1. Train and validate an initial model (optional)
+
+With the default settings, the model uses the district and timestamp of the last ten released incidents to predict incident counts in six districts over the next 30 minutes. Use these commands to try the default settings. [Training configuration](ers/dl/config.json)
+
+```bash
+python -m ers.dl.simulation train --scenarios-dir Scenarios --output outputs/assignment_2/reproduction/run_01/demand_model.pt
+python -m ers.dl.simulation validate --scenarios-dir Scenarios --checkpoint outputs/assignment_2/reproduction/run_01/demand_model.pt
+```
+
+Training uses the days marked `training` in `splits.csv` and saves the weights, settings, and training results. Validation restores that checkpoint and scores the days marked `validation` with the saved history length and forecast window. The commands write their results to `demand_model_report.txt` beside the checkpoint. MSE averages squared prediction errors. MAE averages absolute errors in incidents per district per forecast window. [Training and validation code](ers/dl/simulation.py)
+
+### 2. Tune the demand model
+
+The full grid trains a fresh model for each of 324 combinations and saves the one with the lowest validation MSE. The search varies history length, hidden size, learning rate, epoch count, and batch size. The submitted grid took about five hours. [Grid search code](ers/dl/tuning.py) · [Submitted model report](outputs/assignment_2/tuned_demand_model_report.txt)
+
+```bash
+python -m ers.dl.tuning --scenarios-dir Scenarios --output outputs/assignment_2/reproduction/run_01/tuned_demand_model.pt
+```
+
+For a quick check, run this four-trial grid. Use `small_grid_model.pt` in the next two steps if you choose this command.
+
+```bash
+python -m ers.dl.tuning --scenarios-dir Scenarios --input-sizes 20 --hidden-sizes 8 16 --learning-rates 0.001 0.01 --epochs 2 --batch-sizes 32 --output outputs/assignment_2/reproduction/run_01/small_grid_model.pt
+```
+
+### 3. Try demand-aware allocation (optional)
+
+Run the tuned checkpoint on the second generated day with a penalty of `60`. This writes the plan and statistics to `outputs/assignment_2/scenario2/`.
+
+```bash
+python run.py 2 --demand-model outputs/assignment_2/reproduction/run_01/tuned_demand_model.pt --coverage-penalty 60
+```
+
+Each district's coverage target is its share of predicted demand multiplied by the number of free, on-duty responders. The simulator scores batches first by how many actual calls they serve at each priority. For equal counts, it adds a penalty to the total response time for coverage shortfalls after dispatch. An empty district adds two units of shortfall. A penalty of `0` gives the baseline score.
+
+### 4. Tune the coverage penalty
+
+Pass the checkpoint produced by the grid search. The tuner runs the validation days with penalties `0, 10, 20, 30, 40, 50, 60, 80, 100`. It selects the highest percentage of deadlines met, counting unhandled incidents as misses. Ties favor lower mean response time among handled incidents, then the first penalty in the list.
+
+```bash
+python -m ers.coverage_tuning tune --scenarios-dir Scenarios --checkpoint outputs/assignment_2/reproduction/run_01/tuned_demand_model.pt --output-dir outputs/assignment_2/reproduction/run_01/coverage_tuning
+```
+
+`coverage_tuning/` contains the results in `coverage_report.txt` and the selected penalty and checkpoint checksum in `coverage_penalty.json`.
+
+### 5. Evaluate the selected model and penalty
+
+Use the seed `74` bundle from [Reproduce the submitted evaluation](#reproduce-the-submitted-evaluation). Run this command with the configuration from step 4 to compare against the baseline. Evaluation checks the checksum before running with the saved settings.
+
+```bash
+python -m ers.coverage_tuning evaluate --scenarios-dir FinalEvaluation --config outputs/assignment_2/reproduction/run_01/coverage_tuning/coverage_penalty.json --output-dir outputs/assignment_2/reproduction/run_01/evaluation
+```
+
+Read `evaluation/coverage_report.txt` inside the run directory for aggregate metrics, results by day, and execution times.
 
 ## Run the tests
 
-Run the full suite from the project root with PyTorch installed.
+With the dependencies installed, run the suite from the repository root.
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-The tests cover training, validation, model grid search, dispatch constraints, coverage penalty selection, and evaluation with a saved configuration.
+The tests cover dispatch constraints, scenario generation and loading, model training and validation, grid search, coverage penalty selection, and evaluation with a saved configuration.

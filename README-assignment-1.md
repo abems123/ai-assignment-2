@@ -14,20 +14,21 @@ The system uses search, Bayesian reasoning, constraint-based allocation, and Hid
 
 ## How to run
 
-From the project root, run a bundled Assignment 2 scenario by number.
+From the project root, generate the first Assignment 2 day under `Scenarios/`, then run it by number.
 
 ```bash
+python data/assignment_2/incident_generator.py --seed 42 --output Scenarios/Scenario1
 python run.py 1
 ```
 
-Numbered runs read `data/assignment_2/scenarios/ScenarioN`. The runner simulates the day, validates the dispatch plan, and prints the statistics. Scenario 1 writes these files.
+Numbered runs read `Scenarios/ScenarioN`. The runner simulates the day, validates the dispatch plan, and prints the statistics. Scenario 1 writes these files.
 
 ```text
 outputs/assignment_2/scenario1/plan.json
 outputs/assignment_2/scenario1/statistics.txt
 ```
 
-You can also generate a day and pass its directory to the runner.
+To save a run's results separately, generate a day in a fresh directory and pass that directory to the runner.
 
 ```bash
 python data/assignment_2/incident_generator.py --seed 42 --output Quickstart/Scenario1
@@ -44,7 +45,7 @@ python run.py 1 --route N1 N2
 
 ## Train the Assignment 2 model
 
-Follow the steps to generate the training data, train the demand model, and save its checkpoint. [Assignment 2 README](README-assignment-2.md#train-the-demand-model)
+Follow the steps to generate the training data, train the demand model, and save its checkpoint. [Assignment 2 README](README.md#train-the-demand-model)
 
 ## Project structure
 
@@ -65,7 +66,7 @@ ai-assignment-1/
 │   └── reporting.py              # JSON plan and text statistics
 ├── data/
 │   ├── assignment_1/scenarios/     # Original scenarios
-│   └── assignment_2/              # City data, generator, and generated scenarios
+│   └── assignment_2/              # City data and incident generator
 ├── outputs/                       # Generated plans and statistics by scenario
 ├── tests/                         # Automated tests
 └── docs/
@@ -174,7 +175,7 @@ python3 -m unittest discover -s tests -v
 
 The test suite covers Bayesian inference, HMM filtering, traffic costs, routing, CSP allocation, event-driven simulation, plan validation, reporting, and command-line execution. The plan validator checks valid road directions and endpoints, responder capabilities and availability, incident visibility, arrival deadlines, repeated assignments, and overlapping responder work.
 
-The shift tests check that queued calls can be dispatched when a shift starts and that responders on active jobs stay busy. The command-line tests validate exported plans for the bundled Assignment 2 days and exercise a newly generated day.
+The shift tests check that queued calls can be dispatched when a shift starts and that responders on active jobs stay busy. The command-line tests validate exported plans for generated Assignment 2 days and exercise both numbered and directory-based runs.
 
 ## Assignment 1 results
 
